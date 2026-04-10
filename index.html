@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="ku" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title id="tab-title">SAHAND GAMING - ELITE</title>
+    
+    <script src="https://cdn.jsdelivr.net/npm/firebase@9.1.3/firebase-app-compat.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/firebase@9.1.3/firebase-database-compat.js"></script>
+
+    <style>
+        :root {
+            --primary: #8b5cf6; --secondary: #06b6d4; --bg: #020617;
+            --card: rgba(15, 23, 42, 0.9); --text: #f8fafc; --success: #22c55e; --danger: #ef4444;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg); color: var(--text); margin: 0; padding: 0;
+            transition: 0.5s; background-size: cover; background-position: center; background-attachment: fixed;
+        }
+
+        #app { max-width: 1200px; margin: 0 auto; padding: 20px; }
+
+        .server-header {
+            background: linear-gradient(135deg, rgba(30, 27, 75, 0.95) 0%, rgba(2, 6, 23, 1) 100%);
+            padding: 40px; border-radius: 25px; text-align: center;
+            border: 1px solid rgba(255,255,255,0.1); margin-bottom: 30px;
+            box-shadow: 0 0 30px rgba(139, 92, 246, 0.3);
+        }
+
+        .category-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 20px; }
+        .cat-card {
+            background: var(--card); padding: 30px; border-radius: 20px;
+            border: 1px solid #1e293b; cursor: pointer; transition: 0.3s;
+            text-align: center; backdrop-filter: blur(10px);
+        }
+        .cat-card:hover { border-color: var(--primary); transform: translateY(-5px); box-shadow: 0 0 20px var(--primary); }
+
+        input, select, button { padding: 12px; border-radius: 10px; border: 1px solid #334155; outline: none; }
+        input { background: #0f172a; color: white; width: 250px; }
+        button { background: var(--primary); color: white; cursor: pointer; font-weight: bold; border: none; }
+
+        #quiz-box { background: var(--card); padding: 40px; border-radius: 25px; border: 2px solid var(--primary); }
+        .option {
+            background: #1e293b; padding: 20px; margin: 10px 0; border-radius: 15px;
+            cursor: pointer; transition: 0.2s; border: 1px solid #334155; display: flex; align-items: center; font-size: 1.1rem;
+        }
+        .option.correct { border-color: var(--success); background: rgba(34, 197, 94, 0.2); }
+        .option.wrong { border-color: var(--danger); background: rgba(239, 68, 68, 0.2); }
+        .letter { width: 35px; height: 35px; background: var(--secondary); color: black; border-radius: 8px; margin-left: 15px; display: grid; place-items: center; font-weight: bold; }
+
+        #owner-eye { position: fixed; bottom: 20px; left: 20px; font-size: 40px; cursor: pointer; z-index: 1000; filter: drop-shadow(0 0 10px var(--primary)); }
+        .owner-modal { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.98); z-index: 2000; padding: 30px; overflow-y: auto; }
+        .owner-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px; }
+        .owner-card { background: #0f172a; padding: 20px; border-radius: 15px; border: 1px solid #334155; }
+
+        #freeze-overlay { position: fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.9); z-index:99999; display:none; flex-direction: column; align-items:center; justify-content:center; }
+        .hidden { display: none !important; }
+        #timer { font-size: 55px; color: var(--danger); text-align: center; font-weight: bold; text-shadow: 0 0 15px var(--danger); }
+    </style>
+</head>
+<body>
+
+    <audio id="snd-correct" src="https://cdn.pixabay.com/audio/2021/08/04/audio_bbd11628d0.mp3"></audio>
+    <audio id="snd-wrong" src="https://cdn.pixabay.com/audio/2022/03/10/audio_c350596397.mp3"></audio>
+    <audio id="snd-click" src="https://www.soundjay.com/buttons/button-16.mp3"></audio>
+
+    <div id="freeze-overlay"><h1>🛑 یارییەکە ڕاگیراوە</h1></div>
+    <div id="owner-eye" onclick="checkOwner()">👁️</div>
+
+    <div id="app">
+        <div class="server-header">
+            <h1 id="site-title">SAHAND GAMING</h1>
+            <div id="login-section">
+                <input type="text" id="username-in" placeholder="ناوەکەت لێرە بنووسە...">
+                <button onclick="register()">بەشداری</button>
+            </div>
+            <div id="user-display" class="hidden">
+                <h3>بەخێربێیت <span id="active-name" style="color:var(--secondary)"></span> | خاڵ: <span id="active-score" style="color:var(--success)">0</span></h3>
+            </div>
+        </div>
+
+        <div class="category-grid" id="menu">
+            <div class="cat-card" onclick="checkAndStart('mezhu')"><h2>📜 مێژوو (قورس)</h2></div>
+            <div class="cat-card" onclick="checkAndStart('zanist')"><h2>🔬 زانست (پڕۆ)</h2></div>
+            <div class="cat-card" onclick="checkAndStart('kurdistan')"><h2>☀️ کوردستان (ئاست ٢)</h2></div>
+            <div class="cat-card" onclick="checkAndStart('kasayati')"><h2>👤 کەسایەتییەکان</h2></div>
+        </div>
+
+        <div id="quiz-box" class="hidden">
+            <div id="timer">30</div>
+            <h2 id="q-text" style="text-align: center;">؟</h2>
+            <div id="options"></div>
+            <button id="next-btn" class="hidden" style="width: 100%; margin-top: 20px; padding: 20px;" onclick="loadQ()">پرسیاری دواتر ➜</button>
+        </div>
+
+        <div class="cat-card" style="margin-top: 40px; border-color: var(--primary);">
+            <h3>🏆 ١٠ باشترین یاریزانەکە</h3>
+            <div id="lb-body"></div>
+        </div>
+    </div>
+
+    <div id="owner-panel" class="owner-modal hidden">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+            <h2 style="color:var(--primary)">ULTRA GOD DASHBOARD</h2>
+            <button onclick="document.getElementById('owner-panel').classList.add('hidden')" style="background:red;">Exit</button>
+        </div>
+        <div class="owner-grid" style="margin-top:20px;">
+            <div class="owner-card">
+                <h3>🛠 زانیارییەکان</h3>
+                <input type="text" id="god-bg" placeholder="لینکی وێنەی پشتەوە..." style="width:90%;">
+                <button onclick="saveDesign()" style="width:100%; margin-top:10px;">Apply BG</button>
+                <button onclick="godRefresh()" style="background:orange; width:100%; margin-top:10px;">Refresh All</button>
+                <button id="freeze-btn" onclick="godFreeze()" style="background:blue; width:100%; margin-top:10px;">Freeze: OFF</button>
+            </div>
+            <div class="owner-card">
+                <h3>🚫 سزا</h3>
+                <select id="kick-select" style="width:100%;"></select>
+                <button onclick="godBan()" style="background:red; width:100%; margin-top:10px;">Blacklist & Ban</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const firebaseConfig = {
+            apiKey: "AIzaSyB8eoPOb_syBmfWiuNPgQpTsaMqAYpzEhY",
+            authDomain: "nasnama-e4d5f.firebaseapp.com",
+            databaseURL: "https://nasnama-e4d5f-default-rtdb.firebaseio.com",
+            projectId: "nasnama-e4d5f",
+            storageBucket: "nasnama-e4d5f.firebasestorage.app",
+            messagingSenderId: "807059720324",
+            appId: "1:807059720324:web:ef3e62324ce18f34d85ad1"
+        };
+        firebase.initializeApp(firebaseConfig);
+        const fb = firebase.database();
+
+        let user = localStorage.getItem('sahand_user') || ""; 
+        let isGod = localStorage.getItem('sahand_is_god') === "true";
+        let score = 0, clock, currentCat = "", qIdx = 0, locked = false;
+
+        // Sound Player
+        function playSnd(id) { document.getElementById(id).currentTime = 0; document.getElementById(id).play(); }
+
+        const gameData = {
+            mezhu: [
+                {q:"پەیمانی سایکس-پیکۆ لە چ ساڵێکدا واژۆ کرا؟", o:["١٩١٦","١٩١٤","١٩٢٠","١٩٢٣"], a:0},
+                {q:"کێ فەرماندەی شۆڕشی فەرەنسا بوو؟", o:["ڕۆبێسپیر","ناپۆلیۆن","لۆیسی ١٤","دانتم"], a:0},
+                {q:"جەنگی چاڵدێران لە چ ساڵێکدا ڕوویدا؟", o:["١٥١٤","١٥٠١","١٥٢٠","١٤٩٠"], a:0},
+                {q:"کۆتایی دەسەڵاتی خەلافەتی عەباسی لەسەر دەستی کێ بوو؟", o:["هۆلاکۆ خان","تەیموری لەنگ","جەنگیز خان","بایەزید"], a:0},
+                {q:"کۆماری ئارارات لە چ ساڵێکدا دامەزرا؟", o:["١٩٢٧","١٩٣٠","١٩٢٠","١٩٤٦"], a:0},
+                {q:"پەیمانی لۆزان جێگەی کام پەیمانی گرتەوە؟", o:["سێڤر","ڤێرسای","تەرابلوس","گوڵستان"], a:0},
+                {q:"جەنگی سەد ساڵە لە نێوان کام دوو وڵاتە بوو؟", o:["فەرەنسا و ئینگلتەرا","ئەڵمانیا و ڕووسیا","ئیسپانیا و ئیتاڵیا","یۆنان و تورکیا"], a:0},
+                {q:"ئیمپراتۆریەتی بیزەنتی کەی ڕووخا؟", o:["١٤٥٣","١٤٠٠","١٥٠٠","١٣٥٠"], a:0},
+                {q:"کێ نازناوی 'پاشای خۆر'ی هەبوو؟", o:["لۆیسی ١٤","شاردۆکان","هێنری هەشتەم","ئەسکەندەر"], a:0},
+                {q:"یەکەم وڵات کە مافی دەنگدانی بە ژنان دا؟", o:["نیوزلەندا","ئەمریکا","سوید","بەریتانیا"], a:0}
+            ],
+            zanist: [
+                {q:"چەند ڕەگەز لە خشتەی خولی (Periodic Table) هەیە؟", o:["١١٨","١١٠","١٠٥","١٢٠"], a:0},
+                {q:"چ گەردیلەیەک بارستەی نییە؟", o:["فۆتۆن","ئەلکترۆن","نیوترۆن","پڕۆتۆن"], a:0},
+                {q:"ئامێری گایگەر (Geiger counter) بۆ چی بەکاردێت؟", o:["تیشکدانەوە","فشار","پلەی گەرمی","دەنگ"], a:0},
+                {q:"نزیکترین گەلەستێرە لە ڕێگای کاکێشان؟", o:["ئەندرۆمێدا","ماجەلانیک","سۆمبرێرۆ","سیگنس"], a:0},
+                {q:"خوێن لە کام ئەندامدا دروست دەبێت؟", o:["مۆخی ئێسک","دڵ","جەرگ","سپڵ"], a:0},
+                {q:"بەهێزترین ترش لە جیهاندا؟", o:["فلۆرۆ ئەنتیمۆنیک","سولفوریک","نیتریک","هایدرۆکلۆریک"], a:0},
+                {q:"چەند خولەک دەوێت تا تیشکی خۆر دەگاتە زەوی؟", o:["٨ خولەک","١٠ خولەک","٥ خولەک","١٢ خولەک"], a:0},
+                {q:"کێ تیۆری کوانتەم (Quantum Theory)ی دانا؟", o:["ماکس پلانک","ئاینشتاین","نیوتن","بۆر"], a:0},
+                {q:"گەورەترین شاخی کۆمەڵەی خۆر لە کام هەسارەیە؟", o:["مەریخ","زەوی","زوحەل","موشتەری"], a:1},
+                {q:"هێمای کیمیایی (Au) بۆ چ کانزایەکە؟", o:["ئاڵتون","زیو","ئاسن","نەحاس"], a:0}
+            ],
+            kurdistan: [
+                {q:"درێژترین سنووری کوردستان لەگەڵ کام دەوڵەتە؟", o:["تورکیا","ئێران","عێراق","سوریا"], a:1},
+                {q:"یەکەم ڕۆژنامەی کوردی لە کام شار دەرچوو؟", o:["قاهیرە","ئەستەنبوڵ","بەغدا","سلێمانی"], a:0},
+                {q:"بەرزترین لوتکەی چیا لە باشووری کوردستان؟", o:["هەڵگورد","سەفین","قەندیل","گۆژە"], a:0},
+                {q:"پایتەختی دەوڵەتی مادییەکان چی بوو؟", o:["ئەکبەتانا","نەینەوا","بابل","کەرکووک"], a:0},
+                {q:"دەریاچەی وان دەکەوێتە کام پارچەی کوردستان؟", o:["باکوور","ڕۆژهەڵات","باشوور","ڕۆژئاوا"], a:0},
+                {q:"شاری ئامێدی سەر بە کام پارێزگایە؟", o:["دهۆک","هەولێر","سلێمانی","نەینەوا"], a:0},
+                {q:"کێ نووسەری مەم و زین-ە؟", o:["ئەحمەدی خانی","هێمن","نالی","گۆران"], a:0},
+                {q:"ساڵی دامەزراندنی پارتی دیموکراتی کوردستان؟", o:["١٩٤٦","١٩٥٠","١٩٦١","١٩٧٥"], a:0},
+                {q:"ڕووباری زابی بچووک دەڕژێتە ناو کام ڕووبار؟", o:["دیجلە","فورات","سیروان","خاپور"], a:0},
+                {q:"کۆماری مەهاباد چەند مانگ بەردەوام بوو؟", o:["١١ مانگ","١٢ مانگ","٦ مانگ","٢٤ مانگ"], a:0}
+            ],
+            kasayati: [
+                {q:"کێ نازناوی 'شێخی نەمر'ی هەیە؟", o:["شێخ مەحموود","شێخ سەعید","شێخ عەبدولسەلام","مەلا مستەفا"], a:0},
+                {q:"پزیشک و فەیلەسوفی ناوداری کورد لە مێژووی ئیسلام؟", o:["ئیبن ئەلسەلاح","ئیبن خەلەکان","دینەوەری","بەدیعوزەمان"], a:2},
+                {q:"کێ دامەزرێنەری کۆمەڵەی ژێ-کاف بوو؟", o:["پێشەوا قازی","عەبدولڕەحمان زەبیحی","نەوشیروان مستەفا","سمکۆ"], a:1},
+                {q:"شاعیری گەورە (نالی) ناوی تەواوی چی بوو؟", o:["خدر کوڕی ئەحمەد","مەلا حەمدوون","ئەحمەد کوڕی موحەمەد","شێخ ڕەزا"], a:0},
+                {q:"کێ بە باوکی مێژووی کورد دادەنرێت؟", o:["شەرەفخانی بەدلیسی","مەلا مەحموودی بایەزیدی","ئیحسان نوری","قەدیری ئەفەندی"], a:0},
+                {q:"مەلا مستەفا بارزانی لە کام شار کۆچی دوایی کرد؟", o:["واشنتۆن","تاران","بەغدا","مۆسکۆ"], a:0},
+                {q:"کێ یەکەم پەیامنێری کوردی بوو لە بی بی سی؟", o:["ڕەفیق حیلمی","کەمال مەزهەر","جەلال تاڵەبانی","ئەحمەد موختار"], a:0},
+                {q:"کێ نازناوی 'شاعیری نەتەوەیی' هەیە؟", o:["هێمن","هەژار","قانع","بێکەس"], a:1},
+                {q:"نەجمەدین مەلا چی دامەزراند؟", o:["قوتابخانەی کەشتیی نوح","ڕۆژنامەی کورد","حزبی هیوا","کۆمەڵەی زانستی"], a:0},
+                {q:"کێ فەرماندەی جەنگی جیمەن بوو؟", o:["شێخ مەحموود","سمکۆ","شێخ عوبەیدوڵا","قازی"], a:0}
+            ]
+        };
+
+        fb.ref('godMode').on('value', s => {
+            const d = s.val(); if(!d) return;
+            if(d.refresh) location.reload();
+            if(d.bg) document.body.style.backgroundImage = `url('${d.bg}')`;
+            document.getElementById('freeze-overlay').style.display = d.freeze ? "flex" : "none";
+            window.isFrozen = d.freeze;
+        });
+
+        fb.ref('blacklist').on('value', s => { if(user && s.hasChild(user)) { document.body.innerHTML="<h1 style='text-align:center; margin-top:100px;'>BANNED 🚫</h1>"; localStorage.clear(); } });
+
+        function register() {
+            let n = document.getElementById('username-in').value.trim();
+            if(n.length < 3) return;
+            playSnd('snd-click');
+            user = n; localStorage.setItem('sahand_user', n);
+            fb.ref('users/'+n).set({score:0}); location.reload();
+        }
+
+        if(user) {
+            document.getElementById('login-section').classList.add('hidden');
+            document.getElementById('user-display').classList.remove('hidden');
+            document.getElementById('active-name').innerText = user;
+            fb.ref('users/'+user+'/score').on('value', s => document.getElementById('active-score').innerText = s.val() || 0);
+        }
+
+        function checkAndStart(c) {
+            if(!user) return;
+            playSnd('snd-click');
+            currentCat = c; qIdx = 0;
+            document.getElementById('menu').classList.add('hidden');
+            document.getElementById('quiz-box').classList.remove('hidden');
+            loadQ();
+        }
+
+        function loadQ() {
+            if(qIdx >= 10) { alert("کۆتایی هات!"); location.reload(); return; }
+            locked = false; document.getElementById('next-btn').classList.add('hidden');
+            let q = gameData[currentCat][qIdx];
+            document.getElementById('q-text').innerText = (qIdx+1) + ". " + q.q;
+            let h = "";
+            q.o.forEach((opt, i) => { h += `<div class="option" id="opt-${i}" onclick="checkAns(${i}, ${q.a})"><span class="letter">${String.fromCharCode(65+i)}</span> ${opt}</div>`; });
+            document.getElementById('options').innerHTML = h;
+            startTimer();
+        }
+
+        function startTimer() {
+            clearInterval(clock); let t = 30;
+            clock = setInterval(() => { 
+                if(!window.isFrozen) { 
+                    t--; document.getElementById('timer').innerText = t; 
+                    if(t<=0) { playSnd('snd-wrong'); qIdx++; loadQ(); } 
+                } 
+            }, 1000);
+        }
+
+        function checkAns(i, correct) {
+            if(locked || window.isFrozen) return; locked = true; clearInterval(clock);
+            if(i === correct) {
+                playSnd('snd-correct');
+                document.getElementById('opt-'+i).classList.add('correct');
+                fb.ref('users/'+user+'/score').transaction(s => (s||0)+10);
+            } else {
+                playSnd('snd-wrong');
+                document.getElementById('opt-'+i).classList.add('wrong');
+                document.getElementById('opt-'+correct).classList.add('correct');
+            }
+            document.getElementById('next-btn').classList.remove('hidden');
+            qIdx++;
+        }
+
+        function checkOwner() {
+            if(isGod) document.getElementById('owner-panel').classList.remove('hidden');
+            else if(prompt("God Mode Password:") === "Sahand2007") { isGod=true; localStorage.setItem('sahand_is_god','true'); checkOwner(); }
+        }
+
+        function saveDesign() { fb.ref('godMode/bg').set(document.getElementById('god-bg').value); }
+        function godRefresh() { fb.ref('godMode/refresh').set(Date.now()); setTimeout(()=>fb.ref('godMode/refresh').remove(), 1000); }
+        function godFreeze() { fb.ref('godMode/freeze').transaction(f => !f); }
+        function godBan() { let u = document.getElementById('kick-select').value; fb.ref('blacklist/'+u).set(true); }
+
+        fb.ref('users').on('value', s => {
+            let d = s.val(); if(!d) return;
+            let sorted = Object.entries(d).sort((a,b)=>b[1].score - a[1].score).slice(0,10);
+            let h = ""; sorted.forEach((p, i) => h += `<p style="padding:10px; border-bottom:1px solid #333;">#${i+1} <b>${p[0]}</b> : <span style="color:var(--secondary)">${p[1].score}</span></p>`);
+            document.getElementById('lb-body').innerHTML = h;
+            let ks = document.getElementById('kick-select'); ks.innerHTML = "";
+            Object.keys(d).forEach(n => { let op = document.createElement('option'); op.value=n; op.text=n; ks.appendChild(op); });
+        });
+    </script>
+</body>
+</html>
